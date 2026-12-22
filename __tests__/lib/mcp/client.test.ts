@@ -467,6 +467,33 @@ describe('MCP Client - Model Selection', () => {
       );
     });
 
+    it('sends current and earlier attachments to Claude as image blocks', async () => {
+      vi.mocked(getLLMRuntimeSettings).mockResolvedValue({ active_provider: 'anthropic', is_enabled: true } as any);
+      vi.mocked(global.fetch).mockResolvedValue({
+        ok: true,
+        json: async () => ({ content: [{ type: 'text', text: 'ok' }], model: 'claude-sonnet-5-5' }),
+      } as Response);
+      const attachment = { kind: 'image' as const, mediaType: 'image/png', data: 'AQID' };
+
+      await client.sendMessage({
+        message: 'Compare',
+        workloadLevel: 'standard',
+        attachment,
+        conversationHistory: [
+          { role: 'user', content: 'First', attachment },
+          { role: 'assistant', content: 'Answer' },
+        ],
+      });
+
+      const body = JSON.parse((vi.mocked(global.fetch).mock.calls.at(-1)![1] as RequestInit).body as string);
+      const image = { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AQID' } };
+      expect(body.messages).toEqual([
+        { role: 'user', content: [image, { type: 'text', text: 'First' }] },
+        { role: 'assistant', content: 'Answer' },
+        { role: 'user', content: [image, { type: 'text', text: 'Compare' }] },
+      ]);
+    });
+
     it('OpenAI streaming path preserves an image attachment', async () => {
       vi.mocked(getLLMRuntimeSettings).mockResolvedValue({
         id: 'default',

@@ -137,6 +137,7 @@ export class MCPClient {
         (request.conversationHistory || []).map((item) => ({
           role: item.role,
           content: item.content,
+          attachment: item.attachment,
         }))
       );
 
@@ -211,7 +212,7 @@ export class MCPClient {
       userContent = toUserContent(request.attachment, redactedMessage);
 
       const messages = [
-        ...safeConversationHistory,
+        ...safeConversationHistory.map(({ role, content, attachment }) => ({ role, content: toUserContent(attachment, content) })),
         { role: 'user', content: userContent },
       ];
 
@@ -220,7 +221,7 @@ export class MCPClient {
           { role: 'system', content: systemPrompt },
           ...safeConversationHistory.map((message) => ({
             role: message.role as 'user' | 'assistant',
-            content: message.content,
+            content: toOpenAIContent(toUserContent(message.attachment, message.content)),
           })),
           { role: 'user', content: toOpenAIContent(userContent) },
         ];
@@ -339,6 +340,7 @@ export class MCPClient {
         (request.conversationHistory || []).map((item) => ({
           role: item.role,
           content: item.content,
+          attachment: item.attachment,
         }))
       );
 
@@ -356,7 +358,7 @@ export class MCPClient {
           { role: 'system', content: systemPrompt },
           ...safeConversationHistory.map((message) => ({
             role: message.role as 'user' | 'assistant',
-            content: message.content,
+            content: toOpenAIContent(toUserContent(message.attachment, message.content)),
           })),
           { role: 'user', content: toOpenAIContent(openAIUserContent) },
         ];
@@ -387,7 +389,7 @@ export class MCPClient {
           ...anthropicOutputConfig(streamModel),
           system: systemPrompt,
           messages: [
-            ...safeConversationHistory,
+            ...safeConversationHistory.map(({ role, content, attachment }) => ({ role, content: toUserContent(attachment, content) })),
             { role: 'user', content: toUserContent(request.attachment, redactedMessage) },
           ],
           stream: true,

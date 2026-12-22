@@ -20,6 +20,7 @@ vi.mock('@/lib/supabase/conversations', () => ({
 vi.mock('@/lib/supabase/messages', () => ({
   createMessage: vi.fn(),
   getMessagesByConversationId: vi.fn(),
+  getRecentMessagesByConversationId: vi.fn(),
 }));
 
 vi.mock('@/lib/supabase/credits', () => ({
@@ -60,7 +61,7 @@ vi.mock('next/headers', () => ({
 import { POST } from '@/app/api/chat/route';
 import { verifySession } from '@/lib/auth/session';
 import { createConversation, getConversationById } from '@/lib/supabase/conversations';
-import { createMessage, getMessagesByConversationId } from '@/lib/supabase/messages';
+import { createMessage, getMessagesByConversationId, getRecentMessagesByConversationId } from '@/lib/supabase/messages';
 import { getCustomerCredits, deductCredits, addCredits } from '@/lib/supabase/credits';
 import { getModelPricing } from '@/lib/supabase/model-pricing';
 import { createMCPClient } from '@/lib/mcp/client';
@@ -458,6 +459,55 @@ describe('POST /api/chat - Credits Integration', () => {
       expect(response.status).toBe(200);
       expect(loadChatAttachment).toHaveBeenCalledWith(fileUrl, mockSession.customerId);
       expect(mockMCPClient.sendMessage).toHaveBeenCalledWith(expect.objectContaining({ attachment }));
+    });
+
+    describe('follow-up in a conversation with files', () => {
+      const message = (id: string, role: 'user' | 'assistant', content: string, file_url?: string) =>
+        ({ id, conversation_id: 'conv-1', role, content, file_url, created_at: '2026-01-01T00:00:00Z' }) as any;
+      const ask = async () => {
+        vi.mocked(getModelPricing).mockResolvedValue({ model_name: 'claude-sonnet-5-5', credits_cost: 10 } as any);
+        vi.mocked(getCustomerCredits).mockResolvedValue(100);
+        vi.mocked(deductCredits).mockResolvedValue({ success: true, creditsAfter: 90 } as any);
+        vi.mocked(getConversationById).mockResolvedValue({ id: 'conv-1', customer_id: mockSession.customerId } as any);
+        mockMCPClient.sendMessage.mockResolvedValue({ content: 'ok', skillsUsed: [] });
+        vi.mocked(getRecentMessagesByConversationId).mockResolvedValue([
+          message('0', 'assistant', 'cut-off answer'),
+          message('1', 'user', 'old file', 'https://x.test/test-customer-id/1-old.png'),
+          message('2', 'assistant', 'old answer'),
+          message('3', 'user', 'new file', 'https://x.test/test-customer-id/2-new.png'),
+          message('4', 'assistant', 'new answer'),
+        ]);
+        const response = await POST(
+          new NextRequest('http://localhost/api/chat', {
+            method: 'POST',
+            body: JSON.stringify({ message: 'and the colour?', workloadLevel: 'standard', conversationId: 'conv-1' }),
+          })
+        );
+        expect(response.status).toBe(200);
+        return mockMCPClient.sendMessage.mock.calls[0][0].conversationHistory;
+      };
+
+      it('resends the latest file, marks older ones, and does not repeat the question', async () => {
+        const attachment = { kind: 'image' as const, mediaType: 'image/png', data: 'AQID' };
+        vi.mocked(loadChatAttachment).mockResolvedValue(attachment);
+
+        const history = await ask();
+
+        expect(loadChatAttachment).toHaveBeenCalledTimes(1);
+        expect(history.map((item: any) => item.role)).toEqual(['user', 'assistant', 'user', 'assistant']);
+        expect(history[0].content).toContain('not repeated here');
+        expect(history[2]).toEqual({ role: 'user', content: 'new file', attachment });
+        expect(JSON.stringify(history)).not.toContain('and the colour?');
+        expect(vi.mocked(getRecentMessagesByConversationId).mock.invocationCallOrder[0]).toBeLessThan(
+          vi.mocked(createMessage).mock.invocationCallOrder[0]
+        );
+      });
+
+      it('still answers when the earlier file is gone', async () => {
+        vi.mocked(loadChatAttachment).mockRejectedValue(new ChatAttachmentError('gone', 503));
+        const history = await ask();
+        expect(history[2].content).toContain('not repeated here');
+      });
     });
 
     it('explains an unreadable attachment without charging credits', async () => {

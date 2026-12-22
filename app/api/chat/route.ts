@@ -2,7 +2,7 @@
 import { cookies } from 'next/headers';
 import { verifySession } from '@/lib/auth/session';
 import { createConversation, getConversationById } from '@/lib/supabase/conversations';
-import { createMessage, getMessagesByConversationId } from '@/lib/supabase/messages';
+import { createMessage, getMessagesByConversationId, getRecentMessagesByConversationId } from '@/lib/supabase/messages';
 import { getCustomerCredits, deductCredits, addCredits } from '@/lib/supabase/credits';
 import { getModelPricing } from '@/lib/supabase/model-pricing';
 import { createMCPClient } from '@/lib/mcp/client';
@@ -27,6 +27,10 @@ import { validateReportInput, redactReportInput, AnalysisMetadataSchema, ReportI
 import { REPORT_KNOWLEDGE_VERSION } from '@/lib/reports/knowledge';
 
 export const dynamic = 'force-dynamic';
+
+const CHAT_HISTORY_LIMIT = 20;
+const OMITTED_ATTACHMENT_NOTE =
+  '[The user attached a file to this message. It was available then but is not repeated here.]';
 
 export async function POST(request: NextRequest) {
   return handleChatMessage(request);
@@ -170,6 +174,27 @@ async function handleChatMessage(request: NextRequest) {
       }
     }
 
+    // Loaded before the new message is saved, so the question is not sent to the model twice.
+    const historyMessages = conversationId
+      ? await getRecentMessagesByConversationId(currentConversationId as string, CHAT_HISTORY_LIMIT)
+      : [];
+    while (historyMessages[0]?.role === 'assistant') historyMessages.shift();
+
+    // Follow-up questions usually refer to the latest file, so send that one again.
+    const latestFileMessage = [...historyMessages].reverse().find((msg) => msg.file_url);
+    const historyAttachment =
+      latestFileMessage?.file_url && activeProvider !== 'ollama'
+        ? await loadChatAttachment(latestFileMessage.file_url, session.customerId).catch(() => undefined)
+        : undefined;
+    const conversationHistory = redactConversationMessages(historyMessages).map((msg) => {
+      const historyFile = msg.id === latestFileMessage?.id ? historyAttachment : undefined;
+      return {
+        role: msg.role,
+        content: msg.file_url && !historyFile ? `${msg.content}\n\n${OMITTED_ATTACHMENT_NOTE}` : msg.content,
+        attachment: historyFile,
+      };
+    });
+
     const deductResult = await deductCredits(
       session.customerId,
       modelPricing.credits_cost,
@@ -181,23 +206,17 @@ async function handleChatMessage(request: NextRequest) {
       return errorResponse(deductResult.error || 'Failed to deduct credits', 400);
     }
 
-    await createMessage(
-      currentConversationId,
-      'user',
-      redactedMessage || `Uploaded file: ${redactedFileName || 'file'}`,
-      fileUrl,
-      redactedFileName,
-      fileType
-    );
-
-    const historyMessages = await getMessagesByConversationId(currentConversationId, 20);
-    const conversationHistory = redactConversationMessages(historyMessages).map((msg) => ({
-      role: msg.role,
-      content: msg.content,
-    }));
-
     let mcpResponse;
     try {
+      await createMessage(
+        currentConversationId,
+        'user',
+        redactedMessage || `Uploaded file: ${redactedFileName || 'file'}`,
+        fileUrl,
+        redactedFileName,
+        fileType
+      );
+
       const mcpClient = createMCPClient();
       mcpResponse = await mcpClient.sendMessage({
         message: redactedMessage || `Please analyze the attached file: ${redactedFileName || 'file'}`,
@@ -356,7 +375,7 @@ export async function GET(request: NextRequest) {
       return errorResponse('Conversation not found or access denied', 403);
     }
 
-    const messages = await getMessagesByConversationId(conversationId);
+    const messages = await getMessagesByConversationId(conversationId, 1000);
 
     return successResponse({
       conversation,
