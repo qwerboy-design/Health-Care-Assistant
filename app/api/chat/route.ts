@@ -18,6 +18,7 @@ import {
   redactFileName,
   redactFreeText,
 } from '@/lib/privacy/redaction';
+import { isModelSupportedByProvider } from '@/lib/llm/model-support';
 import { getLLMRuntimeSettings } from '@/lib/llm/settings';
 import { LOCAL_ATTACHMENT_MAX_BYTES } from '@/lib/llm/attachments';
 import { createDraftAnalysis, REPORT_GUIDANCE_VERSION, REPORT_PROMPT_VERSION } from '@/lib/reports/analysis';
@@ -129,6 +130,12 @@ async function handleChatMessage(request: NextRequest) {
       return errorResponse('Model is not available', 400);
     }
 
+    const runtimeSettings = await getLLMRuntimeSettings();
+    const activeProvider = runtimeSettings.is_enabled ? runtimeSettings.active_provider : 'anthropic';
+    if (!isModelSupportedByProvider(activeProvider, selectedModel)) {
+      return errorResponse('Model is not available', 400);
+    }
+
     const currentCredits = await getCustomerCredits(session.customerId);
     if (currentCredits < modelPricing.credits_cost) {
       return errorResponse(
@@ -226,8 +233,9 @@ async function handleChatMessage(request: NextRequest) {
   } catch (error: any) {
     console.error('Chat API error', getSafeErrorDetails(error));
     if (isNamedError(error, 'OpenAIProviderError')) {
-      const status = typeof error.status === 'number' && error.status >= 400 && error.status < 600 ? error.status : 502;
-      return errorResponse(error.message, status);
+      const status = typeof error.status === 'number' && error.status >= 400 && error.status < 600 ? error.status : 503;
+      // Cloudflare replaces 502/504 bodies with its own HTML page, which hides our message.
+      return errorResponse(error.message, status === 502 || status === 504 ? 503 : status);
     }
     return errorResponse(Errors.INTERNAL_ERROR.message, 500);
   }

@@ -180,8 +180,11 @@ export default function ChatPage() {
         });
       }
 
-
-      const data = await res.json();
+      // A proxy or platform error page is HTML, not JSON: report it as a server failure.
+      const data = await res.json().catch(() => ({
+        success: false,
+        error: `${t('chat.sendFailed')} (HTTP ${res.status})`,
+      }));
 
       if (data.success) {
         // ?湔撠店 ID嚗???啣?閰梧?

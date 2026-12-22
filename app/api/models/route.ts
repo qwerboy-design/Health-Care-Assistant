@@ -7,6 +7,8 @@ import { cookies } from 'next/headers';
 import { verifySession } from '@/lib/auth/session';
 import { supabaseAdmin } from '@/lib/supabase/client';
 import { errorResponse, Errors, successResponse } from '@/lib/errors';
+import { isModelSupportedByProvider } from '@/lib/llm/model-support';
+import { getLLMRuntimeSettings } from '@/lib/llm/settings';
 
 interface ModelPricingRow {
   id: string;
@@ -49,10 +51,15 @@ export async function GET(_request: NextRequest) {
       throw new Error(error.message);
     }
 
+    const runtimeSettings = await getLLMRuntimeSettings();
+    const activeProvider = runtimeSettings.is_enabled ? runtimeSettings.active_provider : 'anthropic';
+
     // 僅回傳客戶端允許的欄位。credits_per_use 與 app/api/chat/route.ts 實際扣點相同：
     // 聊天／報告分析每次呼叫皆扣除 getModelPricing(model).credits_cost（固定整數，與 token 數無關）。
     // 原始 credits_cost 欄位名稱與其他定價細節不直接外洩。
-    const models: PublicModelOption[] = (data ?? []).map((row: ModelPricingRow) => ({
+    const models: PublicModelOption[] = ((data ?? []) as ModelPricingRow[])
+      .filter((row) => isModelSupportedByProvider(activeProvider, row.model_name))
+      .map((row) => ({
       id: row.id,
       model_name: row.model_name,
       display_name: row.display_name,

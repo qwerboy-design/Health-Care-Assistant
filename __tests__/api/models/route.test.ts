@@ -15,8 +15,13 @@ vi.mock('@/lib/supabase/client', () => ({
   },
 }));
 
+vi.mock('@/lib/llm/settings', () => ({
+  getLLMRuntimeSettings: vi.fn(),
+}));
+
 import { GET } from '@/app/api/models/route';
 import { verifySession } from '@/lib/auth/session';
+import { getLLMRuntimeSettings } from '@/lib/llm/settings';
 import { supabaseAdmin } from '@/lib/supabase/client';
 import { cookies } from 'next/headers';
 
@@ -31,6 +36,7 @@ describe('GET /api/models', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(cookies).mockResolvedValue(cookieStore as any);
+    vi.mocked(getLLMRuntimeSettings).mockResolvedValue({ active_provider: 'anthropic', is_enabled: true } as any);
     vi.mocked(supabaseAdmin.from).mockReturnValue(query as any);
     query.select.mockReturnThis();
     query.eq.mockReturnThis();
@@ -99,5 +105,23 @@ describe('GET /api/models', () => {
       );
     }
     expect(JSON.stringify(body)).not.toMatch(/price|cost|margin|is_active/i);
+  });
+
+  it.each([
+    ['anthropic', true, ['claude-sonnet-5-5']],
+    ['openai', false, ['claude-sonnet-5-5']],
+    ['openai', true, ['claude-sonnet-5-5', 'gpt-4o-mini']],
+  ])('lists only models the active provider can serve (%s, enabled: %s)', async (provider, enabled, expected) => {
+    cookieStore.get.mockReturnValue({ value: 'session-token' });
+    vi.mocked(verifySession).mockResolvedValue({ customerId: 'customer-1', email: 'customer@example.com' });
+    vi.mocked(getLLMRuntimeSettings).mockResolvedValue({ active_provider: provider, is_enabled: enabled } as any);
+    query.order.mockResolvedValue({
+      data: ['claude-sonnet-5-5', 'gpt-4o-mini'].map((name) => ({ id: name, model_name: name, display_name: name, supports_vision: true, credits_cost: 3 })),
+      error: null,
+    });
+
+    const body = await (await GET(new NextRequest('http://localhost/api/models'))).json();
+
+    expect(body.data.models.map((model: { model_name: string }) => model.model_name)).toEqual(expected);
   });
 });
