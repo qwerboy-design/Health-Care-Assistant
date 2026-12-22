@@ -15,6 +15,13 @@ const nextConfig = {
     }
     return {};
   })(),
+  // Stored file URLs use the app domain; serve them through the authenticated file route.
+  async rewrites() {
+    return [
+      { source: '/:customer([0-9a-f-]{36})/:file', destination: '/api/files/:customer/:file' },
+      { source: '/logs/:path*', destination: '/api/files/logs/:path*' },
+    ];
+  },
   async headers() {
     return [
       {

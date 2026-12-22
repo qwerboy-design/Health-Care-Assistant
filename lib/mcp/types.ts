@@ -1,3 +1,5 @@
+import type { ChatAttachment } from '@/lib/storage/uploaded-files';
+
 // MCP 相關類型定義
 
 export interface MCPClientConfig {
@@ -10,6 +12,8 @@ export interface MCPRequest {
   workloadLevel: 'instant' | 'basic' | 'standard' | 'professional';
   selectedFunction?: 'lab' | 'radiology' | 'medical_record' | 'medication';
   fileUrl?: string;
+  /** Content of fileUrl, already read from storage. */
+  attachment?: ChatAttachment;
   localAttachment?: {
     fileName: string;
     fileType: string;

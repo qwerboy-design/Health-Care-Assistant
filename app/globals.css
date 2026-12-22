@@ -3,7 +3,10 @@
 @tailwind utilities;
 
 /* Medical AI Design System - CSS Variables */
+/* Light theme only: components use fixed light colours, so native controls must stay light too. */
 :root {
+  color-scheme: light;
+
   /* Primary Colors */
   --terracotta: #D97757;
   --terracotta-soft: #F1A98A;
@@ -27,21 +30,6 @@
   /* Legacy support */
   --background: var(--paper-white);
   --foreground: var(--warm-gray-900);
-}
-
-/* Optional: Dark mode support (can be removed if not needed) */
-@media (prefers-color-scheme: dark) {
-  :root {
-    --paper-white: #1C1917;
-    --warm-gray-50: #292524;
-    --warm-gray-100: #44403C;
-    --warm-gray-200: #57534E;
-    --warm-gray-700: #D6D3D1;
-    --warm-gray-900: #FAFAF9;
-    
-    --background: var(--paper-white);
-    --foreground: var(--warm-gray-900);
-  }
 }
 
 body {

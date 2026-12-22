@@ -34,6 +34,13 @@ interface ChatInputProps {
   showWorkloadSelector?: boolean;
 }
 
+// Must match what loadChatAttachment (lib/storage/uploaded-files.ts) can read.
+const CLOUD_UPLOAD_LIMITS = {
+  acceptedTypes: ['image/jpeg', 'image/png', 'text/plain'],
+  maxSize: 7 * 1024 * 1024,
+  formatHintKey: 'chat.uploadFormatCloud',
+};
+
 export function ChatInput({
   onSend,
   disabled = false,
@@ -302,6 +309,7 @@ export function ChatInput({
             <FileUploader
               variant="compact"
               uploadMode={runtimeProvider === 'ollama' ? 'deferred' : 'r2'}
+              {...(runtimeProvider === 'ollama' ? {} : CLOUD_UPLOAD_LIMITS)}
               onFileSelect={(file) => {
                 setSelectedFile(file);
                 if (file) {
@@ -332,9 +340,9 @@ export function ChatInput({
             <div className="mb-2 space-y-2">
               <div className="flex items-center justify-between gap-2 rounded-lg border border-terracotta/20 bg-terracotta/10 p-2">
                 <span className="min-w-0 flex-1 truncate text-sm text-paper-gray900">
-                  ?? {uploadedFileName || selectedFile?.name}
+                  📎 {uploadedFileName || selectedFile?.name}
                   {selectedFile && ` (${(selectedFile.size / 1024).toFixed(1)} KB)`}
-                  {uploadedFileUrl && ` ??${t('chat.uploaded')}`}
+                  {uploadedFileUrl && ` ✓ ${t('chat.uploaded')}`}
                 </span>
                 <button
                   type="button"

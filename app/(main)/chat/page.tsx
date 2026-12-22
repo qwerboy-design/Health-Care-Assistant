@@ -336,7 +336,7 @@ export default function ChatPage() {
           messageCount,
         });
 
-        // ?湔摨???        uploadSerialNumber.current += 1;
+        uploadSerialNumber.current += 1;
 
         // ?岫銝?瑼?
         try {

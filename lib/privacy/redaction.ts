@@ -54,30 +54,25 @@ const NAME_FIELD_LABELS = [
   '姓名',
   '病患姓名',
   '病人姓名',
-  '憪?',
-  '?憪?',
-  '?犖憪?',
   'Patient Name',
   'Name',
 ];
 
-const NAME_SUBJECT_LABELS = ['病患', '病人', '?', '?犖', 'Patient'];
+const NAME_SUBJECT_LABELS = ['病患', '病人', 'Patient'];
 
 const TW_ID_LABELS = [
   '身分證字號',
   '身份證字號',
   '身份證號',
-  '頨怠?霅??頨思遢霅??頨怠?霅?',
-  '頨思遢霅?',
   'National ID',
   'ID No.?',
 ];
 
-const DOB_LABELS = ['DOB', 'Date of Birth', 'Birth Date', '生日', '出生日期', '?', '?箇??交?'];
+const DOB_LABELS = ['DOB', 'Date of Birth', 'Birth Date', '生日', '出生日期'];
 
-const ADDRESS_LABELS = ['地址', '住址', '?啣?', 'Address'];
+const ADDRESS_LABELS = ['地址', '住址', 'Address'];
 
-const MRN_LABELS = ['病歷號', '病歷號碼', '?風??風?Ⅳ', 'MRN', 'Chart No.?', 'Medical Record Number'];
+const MRN_LABELS = ['病歷號', '病歷號碼', 'MRN', 'Chart No.?', 'Medical Record Number'];
 
 const LABEL_PATTERNS: Array<{
   type: RedactionCategory;

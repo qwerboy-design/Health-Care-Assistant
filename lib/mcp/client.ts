@@ -1,3 +1,4 @@
+import type { ChatAttachment } from '@/lib/storage/uploaded-files';
 import { MCPClientConfig, MCPRequest, MCPResponse } from './types';
 import { getSkillsCountForWorkload } from './workload';
 import { getSuggestedSkills } from './function-mapping';
@@ -78,70 +79,17 @@ function resolveOpenAIModel(requestedModel?: string): string {
   return process.env.OPENAI_MODEL?.trim() || DEFAULT_OPENAI_MODEL;
 }
 
-async function prepareRemoteAttachment(
-  fileUrl: string,
-  redactedMessage: string
-): Promise<string | Array<any>> {
-  const promptFile = redactUploadMetadata({
-    fileName: fileUrl.split('/').pop() || 'file',
-    fileUrl,
-  });
-  const promptFileName = promptFile.fileName || redactFileName('file');
-  const promptFileUrl = promptFile.fileUrl || '[REDACTED_URL]';
+function toUserContent(attachment: ChatAttachment | undefined, message: string): string | Array<any> {
+  if (!attachment) return message;
 
-  try {
-    const fileResponse = await fetch(fileUrl);
-    const contentType = fileResponse.headers.get('content-type') || '';
-    const lowerUrl = fileUrl.toLowerCase();
-    const supportedImageTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp'];
-    const isImageFile =
-      lowerUrl.endsWith('.jpg') ||
-      lowerUrl.endsWith('.jpeg') ||
-      lowerUrl.endsWith('.png') ||
-      lowerUrl.endsWith('.gif') ||
-      lowerUrl.endsWith('.webp') ||
-      lowerUrl.includes('/image/');
-    const isSupportedImage =
-      fileResponse.ok && isImageFile && supportedImageTypes.some((type) => contentType.includes(type));
-
-    if (isSupportedImage) {
-      const imageBuffer = await fileResponse.arrayBuffer();
-      const imageBase64 = Buffer.from(imageBuffer).toString('base64');
-      let mediaType = contentType;
-      if (contentType.includes('image/jpg')) {
-        mediaType = 'image/jpeg';
-      } else if (!supportedImageTypes.includes(mediaType)) {
-        if (lowerUrl.endsWith('.png')) mediaType = 'image/png';
-        else if (lowerUrl.endsWith('.gif')) mediaType = 'image/gif';
-        else if (lowerUrl.endsWith('.webp')) mediaType = 'image/webp';
-        else mediaType = 'image/jpeg';
-      }
-
-      return [
-        {
-          type: 'image',
-          source: {
-            type: 'base64',
-            media_type: mediaType,
-            data: imageBase64,
-          },
-        },
-        {
-          type: 'text',
-          text: redactedMessage || 'Please analyze this image.',
-        },
-      ];
-    }
-
-    const attachmentLabel = contentType.includes('pdf') ? 'PDF' : 'file';
-    return redactedMessage
-      ? `${redactedMessage}\n\n[Attached ${attachmentLabel}: ${promptFileName}]\nFile reference: ${promptFileUrl}\n\nPlease consider this file when answering.`
-      : `Please analyze the attached ${attachmentLabel}: ${promptFileName}\nFile reference: ${promptFileUrl}`;
-  } catch {
-    return redactedMessage
-      ? `${redactedMessage}\n\n[Attached file: ${promptFileName}]\nFile reference: ${promptFileUrl}`
-      : `Please analyze the attached file: ${promptFileName}\nFile reference: ${promptFileUrl}`;
+  if (attachment.kind === 'text') {
+    return `${message || 'Please analyze the attached file.'}\n\n[Attached text file]\n${attachment.text}`;
   }
+
+  return [
+    { type: 'image', source: { type: 'base64', media_type: attachment.mediaType, data: attachment.data } },
+    { type: 'text', text: message || 'Please analyze this image.' },
+  ];
 }
 
 export class MCPClient {
@@ -260,7 +208,7 @@ export class MCPClient {
         };
       }
 
-      if (request.fileUrl) userContent = await prepareRemoteAttachment(request.fileUrl, redactedMessage);
+      userContent = toUserContent(request.attachment, redactedMessage);
 
       const messages = [
         ...safeConversationHistory,
@@ -403,9 +351,7 @@ export class MCPClient {
 
       const runtimeSettings = await getLLMRuntimeSettings();
       if (runtimeSettings.is_enabled && runtimeSettings.active_provider === 'openai') {
-        const openAIUserContent = request.fileUrl
-          ? await prepareRemoteAttachment(request.fileUrl, redactedMessage)
-          : redactedMessage;
+        const openAIUserContent = toUserContent(request.attachment, redactedMessage);
         const messages: OpenAIMessage[] = [
           { role: 'system', content: systemPrompt },
           ...safeConversationHistory.map((message) => ({
@@ -442,7 +388,7 @@ export class MCPClient {
           system: systemPrompt,
           messages: [
             ...safeConversationHistory,
-            { role: 'user', content: redactedMessage },
+            { role: 'user', content: toUserContent(request.attachment, redactedMessage) },
           ],
           stream: true,
         }),

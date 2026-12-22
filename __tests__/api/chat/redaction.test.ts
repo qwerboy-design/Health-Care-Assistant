@@ -34,6 +34,11 @@ vi.mock('@/lib/mcp/client', () => ({
   createMCPClient: vi.fn(),
 }));
 
+vi.mock('@/lib/storage/uploaded-files', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/storage/uploaded-files')>()),
+  loadChatAttachment: vi.fn(async () => ({ kind: 'text', text: 'file text' })),
+}));
+
 vi.mock('@/lib/llm/settings', () => ({
   getLLMRuntimeSettings: vi.fn(async () => ({ active_provider: 'anthropic', is_enabled: true })),
 }));

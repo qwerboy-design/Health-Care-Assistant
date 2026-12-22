@@ -82,4 +82,9 @@ describe('privacy redaction', () => {
     expect(messages[0].content).toContain('[REDACTED_TW_ID]');
     expect(messages[0].fileName).toContain('redacted-tw-id');
   });
+
+  it('does not treat words after a question mark as a name', () => {
+    const text = 'Is this normal? Please explain. 這樣正常嗎? 請說明';
+    expect(redactFreeText(text)).toEqual({ content: text, matches: [] });
+  });
 });
