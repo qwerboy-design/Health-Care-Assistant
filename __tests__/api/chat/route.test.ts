@@ -416,6 +416,22 @@ describe('POST /api/chat - Credits Integration', () => {
       );
     });
 
+    it('rejects a model the active provider cannot serve before charging credits', async () => {
+      vi.mocked(getModelPricing).mockResolvedValue({ model_name: 'gpt-4o-mini', credits_cost: 3 } as any);
+      vi.mocked(getCustomerCredits).mockResolvedValue(100);
+
+      const response = await POST(
+        new NextRequest('http://localhost/api/chat', {
+          method: 'POST',
+          body: JSON.stringify({ message: 'Test message', workloadLevel: 'standard', modelName: 'gpt-4o-mini' }),
+        })
+      );
+
+      expect(response.status).toBe(400);
+      expect(deductCredits).not.toHaveBeenCalled();
+      expect(mockMCPClient.sendMessage).not.toHaveBeenCalled();
+    });
+
     it('surfaces an OpenAI failure and refunds the selected pricing credits without fallback', async () => {
       const selectedPricingModel = 'claude-sonnet-5-5';
       const conversationId = 'conv-openai-failure';
@@ -443,7 +459,8 @@ describe('POST /api/chat - Credits Integration', () => {
       );
       const data = await response.json();
 
-      expect(response.status).toBe(502);
+      // 503, not 502: Cloudflare swaps 502/504 bodies for its own HTML page.
+      expect(response.status).toBe(503);
       expect(data.error).toContain('OpenAI API 請求失敗');
       expect(addCredits).toHaveBeenCalledWith(
         mockSession.customerId,

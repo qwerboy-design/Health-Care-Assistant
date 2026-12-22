@@ -42,6 +42,11 @@ export function CreditsDisplay({ initialCredits = 0, onCreditsUpdate }: CreditsD
     fetchCredits();
   }, [fetchCredits]);
 
+  // The parent updates its balance from each chat response; keep the display in step.
+  useEffect(() => {
+    setCredits(initialCredits);
+  }, [initialCredits]);
+
   const getCreditsColor = () => {
     if (credits === 0) return 'text-red-600';
     if (credits < 50) return 'text-orange-600';

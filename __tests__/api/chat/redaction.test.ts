@@ -34,6 +34,10 @@ vi.mock('@/lib/mcp/client', () => ({
   createMCPClient: vi.fn(),
 }));
 
+vi.mock('@/lib/llm/settings', () => ({
+  getLLMRuntimeSettings: vi.fn(async () => ({ active_provider: 'anthropic', is_enabled: true })),
+}));
+
 vi.mock('next/headers', () => ({
   cookies: vi.fn(),
 }));
