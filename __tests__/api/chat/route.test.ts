@@ -36,6 +36,11 @@ vi.mock('@/lib/mcp/client', () => ({
   createMCPClient: vi.fn(),
 }));
 
+vi.mock('@/lib/storage/uploaded-files', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/storage/uploaded-files')>()),
+  loadChatAttachment: vi.fn(),
+}));
+
 vi.mock('@/lib/llm/settings', () => ({
   getLLMRuntimeSettings: vi.fn(async () => ({
     active_provider: 'anthropic',
@@ -60,6 +65,7 @@ import { getCustomerCredits, deductCredits, addCredits } from '@/lib/supabase/cr
 import { getModelPricing } from '@/lib/supabase/model-pricing';
 import { createMCPClient } from '@/lib/mcp/client';
 import { getLLMRuntimeSettings } from '@/lib/llm/settings';
+import { ChatAttachmentError, loadChatAttachment } from '@/lib/storage/uploaded-files';
 import { cookies } from 'next/headers';
 
 describe('POST /api/chat - Credits Integration', () => {
@@ -430,6 +436,45 @@ describe('POST /api/chat - Credits Integration', () => {
       expect(response.status).toBe(400);
       expect(deductCredits).not.toHaveBeenCalled();
       expect(mockMCPClient.sendMessage).not.toHaveBeenCalled();
+    });
+
+    it('passes the stored file content, not just its URL, to the model', async () => {
+      const attachment = { kind: 'image' as const, mediaType: 'image/png', data: 'AQID' };
+      vi.mocked(loadChatAttachment).mockResolvedValue(attachment);
+      vi.mocked(getModelPricing).mockResolvedValue({ model_name: 'claude-sonnet-5-5', credits_cost: 10 } as any);
+      vi.mocked(getCustomerCredits).mockResolvedValue(100);
+      vi.mocked(deductCredits).mockResolvedValue({ success: true, creditsAfter: 90 } as any);
+      vi.mocked(createConversation).mockResolvedValue({ id: 'conv-file', customer_id: mockSession.customerId } as any);
+      mockMCPClient.sendMessage.mockResolvedValue({ content: 'ok', skillsUsed: [] });
+      const fileUrl = 'https://hca.example.com/test-customer-id/1-a.png';
+
+      const response = await POST(
+        new NextRequest('http://localhost/api/chat', {
+          method: 'POST',
+          body: JSON.stringify({ message: 'Describe', workloadLevel: 'standard', fileUrl, fileName: 'a.png' }),
+        })
+      );
+
+      expect(response.status).toBe(200);
+      expect(loadChatAttachment).toHaveBeenCalledWith(fileUrl, mockSession.customerId);
+      expect(mockMCPClient.sendMessage).toHaveBeenCalledWith(expect.objectContaining({ attachment }));
+    });
+
+    it('explains an unreadable attachment without charging credits', async () => {
+      vi.mocked(loadChatAttachment).mockRejectedValue(new ChatAttachmentError('cannot read PDF', 415));
+      vi.mocked(getModelPricing).mockResolvedValue({ model_name: 'claude-sonnet-5-5', credits_cost: 10 } as any);
+      vi.mocked(getCustomerCredits).mockResolvedValue(100);
+
+      const response = await POST(
+        new NextRequest('http://localhost/api/chat', {
+          method: 'POST',
+          body: JSON.stringify({ message: 'Read', workloadLevel: 'standard', fileUrl: 'https://x.test/a.pdf' }),
+        })
+      );
+
+      expect(response.status).toBe(415);
+      expect((await response.json()).error).toBe('cannot read PDF');
+      expect(deductCredits).not.toHaveBeenCalled();
     });
 
     it('surfaces an OpenAI failure and refunds the selected pricing credits without fallback', async () => {

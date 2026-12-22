@@ -12,6 +12,7 @@ interface FileUploaderProps {
   /** compact嚗移蝪∪?擃??拙?撠店?湔???璈?*/
   variant?: 'default' | 'compact';
   uploadMode?: 'r2' | 'deferred';
+  formatHintKey?: string;
 }
 
 export function FileUploader({
@@ -22,6 +23,7 @@ export function FileUploader({
   acceptedTypes = ['image/jpeg', 'image/png', 'application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'text/plain'],
   variant = 'default',
   uploadMode = 'r2',
+  formatHintKey = 'chat.uploadFormat',
 }: FileUploaderProps) {
   const isCompact = variant === 'compact';
   const { t } = useLocale();
@@ -75,7 +77,7 @@ export function FileUploader({
 
       const tokenData = await tokenRes.json();
       if (!tokenData.success) {
-        throw new Error(tokenData.error || '??銝??憭望?');
+        throw new Error(tokenData.error || t('chat.uploadFailedShort'));
       }
 
       const { uploadUrl, uploadKey, fileUrl, method } = tokenData.data;
@@ -99,7 +101,7 @@ export function FileUploader({
             // ?湔雿輻??閮???fileUrl
             resolve(fileUrl);
           } else {
-            reject(new Error(`銝憭望?: ${xhr.statusText} (${xhr.status})`));
+            reject(new Error(`${t('chat.uploadFailedShort')}: ${xhr.statusText} (${xhr.status})`));
           }
         });
 
@@ -230,7 +232,7 @@ export function FileUploader({
                 </button>
                 <span className="text-xs text-gray-500">{t('chat.orDragFile')}</span>
                 <span className="w-full text-[11px] leading-tight text-gray-400 sm:w-auto">
-                  {t('chat.uploadFormat', { max: maxSize / 1024 / 1024 })}
+                  {t(formatHintKey, { max: maxSize / 1024 / 1024 })}
                 </span>
               </>
             )}
@@ -279,7 +281,7 @@ export function FileUploader({
                   <span className="text-gray-600"> {t('chat.orDragFile')}</span>
                 </div>
                 <p className="text-xs text-gray-500">
-                  {t('chat.uploadFormat', { max: maxSize / 1024 / 1024 })}
+                  {t(formatHintKey, { max: maxSize / 1024 / 1024 })}
                 </p>
               </>
             )}

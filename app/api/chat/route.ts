@@ -20,6 +20,7 @@ import {
 } from '@/lib/privacy/redaction';
 import { isModelSupportedByProvider } from '@/lib/llm/model-support';
 import { getLLMRuntimeSettings } from '@/lib/llm/settings';
+import { ChatAttachmentError, loadChatAttachment } from '@/lib/storage/uploaded-files';
 import { LOCAL_ATTACHMENT_MAX_BYTES } from '@/lib/llm/attachments';
 import { createDraftAnalysis, REPORT_GUIDANCE_VERSION, REPORT_PROMPT_VERSION } from '@/lib/reports/analysis';
 import { validateReportInput, redactReportInput, AnalysisMetadataSchema, ReportInputValidationError, REPORT_INPUT_MAX_BYTES, type ReportInput } from '@/lib/reports/types';
@@ -144,6 +145,12 @@ async function handleChatMessage(request: NextRequest) {
       );
     }
 
+    // Read the file before charging, so an unreadable attachment costs nothing.
+    const attachment =
+      typeof fileUrl === 'string' && fileUrl && activeProvider !== 'ollama'
+        ? await loadChatAttachment(fileUrl, session.customerId)
+        : undefined;
+
     let currentConversationId = conversationId;
 
     if (!currentConversationId) {
@@ -197,6 +204,7 @@ async function handleChatMessage(request: NextRequest) {
         workloadLevel: workloadLevel as 'instant' | 'basic' | 'standard' | 'professional',
         selectedFunction: selectedFunction as 'lab' | 'radiology' | 'medical_record' | 'medication' | undefined,
         fileUrl,
+        attachment,
         localAttachment,
         conversationHistory,
         modelName: selectedModel,
@@ -232,6 +240,7 @@ async function handleChatMessage(request: NextRequest) {
     });
   } catch (error: any) {
     console.error('Chat API error', getSafeErrorDetails(error));
+    if (error instanceof ChatAttachmentError) return errorResponse(error.message, error.status);
     if (isNamedError(error, 'OpenAIProviderError')) {
       const status = typeof error.status === 'number' && error.status >= 400 && error.status < 600 ? error.status : 503;
       // Cloudflare replaces 502/504 bodies with its own HTML page, which hides our message.

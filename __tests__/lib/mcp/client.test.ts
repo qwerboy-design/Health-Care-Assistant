@@ -467,7 +467,7 @@ describe('MCP Client - Model Selection', () => {
       );
     });
 
-    it('OpenAI streaming path preserves a remote image attachment', async () => {
+    it('OpenAI streaming path preserves an image attachment', async () => {
       vi.mocked(getLLMRuntimeSettings).mockResolvedValue({
         id: 'default',
         active_provider: 'openai',
@@ -481,11 +481,6 @@ describe('MCP Client - Model Selection', () => {
         created_at: '2024-01-01T00:00:00Z',
         updated_at: '2024-01-01T00:00:00Z',
       });
-      vi.mocked(global.fetch).mockResolvedValue({
-        ok: true,
-        headers: new Headers({ 'content-type': 'image/png' }),
-        arrayBuffer: async () => Uint8Array.from([1, 2, 3]).buffer,
-      } as Response);
       vi.mocked(streamOpenAIChat).mockImplementation(async function* () {
         yield 'streamed';
       });
@@ -494,7 +489,7 @@ describe('MCP Client - Model Selection', () => {
       for await (const chunk of client.sendMessageStream({
         message: 'Describe this image',
         workloadLevel: 'standard',
-        fileUrl: 'https://storage.example.com/image.png',
+        attachment: { kind: 'image', mediaType: 'image/png', data: 'AQID' },
       })) {
         chunks.push(chunk);
       }
