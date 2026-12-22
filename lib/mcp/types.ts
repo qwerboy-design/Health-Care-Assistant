@@ -23,6 +23,7 @@ export interface MCPRequest {
   conversationHistory?: Array<{
     role: 'user' | 'assistant';
     content: string;
+    attachment?: ChatAttachment;
   }>;
 }
 

@@ -18,6 +18,7 @@ vi.mock('@/lib/supabase/conversations', () => ({
 vi.mock('@/lib/supabase/messages', () => ({
   createMessage: vi.fn(),
   getMessagesByConversationId: vi.fn(),
+  getRecentMessagesByConversationId: vi.fn(),
 }));
 
 vi.mock('@/lib/supabase/credits', () => ({
@@ -49,8 +50,8 @@ vi.mock('next/headers', () => ({
 
 import { POST } from '@/app/api/chat/route';
 import { verifySession } from '@/lib/auth/session';
-import { createConversation } from '@/lib/supabase/conversations';
-import { createMessage, getMessagesByConversationId } from '@/lib/supabase/messages';
+import { createConversation, getConversationById } from '@/lib/supabase/conversations';
+import { createMessage, getRecentMessagesByConversationId } from '@/lib/supabase/messages';
 import { getCustomerCredits, deductCredits } from '@/lib/supabase/credits';
 import { getModelPricing } from '@/lib/supabase/model-pricing';
 import { createMCPClient } from '@/lib/mcp/client';
@@ -100,7 +101,7 @@ describe('POST /api/chat redaction', () => {
       created_at: '2026-01-01T00:00:00Z',
       updated_at: '2026-01-01T00:00:00Z',
     } as any);
-    vi.mocked(getMessagesByConversationId).mockResolvedValue([
+    vi.mocked(getRecentMessagesByConversationId).mockResolvedValue([
       {
         id: 'msg-h1',
         conversation_id: 'conv-1',
@@ -154,17 +155,29 @@ describe('POST /api/chat redaction', () => {
     expect(mockMCPClient.sendMessage).toHaveBeenCalledWith(
       expect.objectContaining({
         message: expect.stringContaining('[REDACTED_NAME]'),
-        conversationHistory: [
-          {
-            role: 'user',
-            content: expect.stringContaining('[REDACTED_NAME]'),
-          },
-        ],
+        conversationHistory: [],
       })
     );
 
     const outbound = mockMCPClient.sendMessage.mock.calls[0][0];
     expect(JSON.stringify(outbound)).not.toContain('A123456789');
     expect(JSON.stringify(outbound)).not.toContain('王大明');
+  });
+
+  it('redacts earlier messages of an existing conversation', async () => {
+    vi.mocked(getConversationById).mockResolvedValue({ id: 'conv-1', customer_id: 'test-customer-id' } as any);
+
+    const response = await POST(
+      new NextRequest('http://localhost/api/chat', {
+        method: 'POST',
+        body: JSON.stringify({ message: 'follow up', workloadLevel: 'standard', conversationId: 'conv-1' }),
+      })
+    );
+
+    expect(response.status).toBe(200);
+    const outbound = JSON.stringify(mockMCPClient.sendMessage.mock.calls[0][0].conversationHistory);
+    expect(outbound).toContain('[REDACTED_NAME]');
+    expect(outbound).not.toContain('王大明');
+    expect(outbound).not.toContain('0912-345-678');
   });
 });
