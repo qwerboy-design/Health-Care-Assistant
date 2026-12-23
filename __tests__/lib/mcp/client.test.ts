@@ -98,7 +98,7 @@ describe('MCP Client - Model Selection', () => {
     it('應該只對 Claude 5.5 模型送出 effort，並放寬 max_tokens', async () => {
       const sentBodies: Record<string, any> = {};
 
-      for (const modelName of ['claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-haiku-4-5-20251001']) {
+      for (const modelName of ['claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-opus-5-5', 'claude-haiku-4-5-20251001']) {
         vi.mocked(global.fetch).mockClear();
         vi.mocked(global.fetch).mockResolvedValue({
           ok: true,
@@ -120,6 +120,7 @@ describe('MCP Client - Model Selection', () => {
 
       expect(sentBodies['claude-sonnet-5-5'].output_config).toEqual({ effort: 'low' });
       expect(sentBodies['claude-haiku-5-5'].output_config).toEqual({ effort: 'medium' });
+      expect(sentBodies['claude-opus-5-5'].output_config).toEqual({ effort: 'low' });
       // Claude Haiku 4.5 rejects output_config.effort with a 400.
       expect(sentBodies['claude-haiku-4-5-20251001']).not.toHaveProperty('output_config');
       expect(sentBodies['claude-sonnet-5-5'].max_tokens).toBe(8192);

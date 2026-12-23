@@ -34,6 +34,7 @@ const ANTHROPIC_MAX_TOKENS = 8192;
 const ANTHROPIC_EFFORT_BY_MODEL: Record<string, 'low' | 'medium'> = {
   'claude-sonnet-5-5': 'low',
   'claude-haiku-5-5': 'medium',
+  'claude-opus-5-5': 'low',
 };
 
 function anthropicOutputConfig(model: string): { output_config?: { effort: 'low' | 'medium' } } {

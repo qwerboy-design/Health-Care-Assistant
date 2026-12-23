@@ -74,6 +74,8 @@ export default function ChatPage() {
         setMessages(
           data.data.messages.map((msg: any) => ({
             ...msg,
+            fileUrl: msg.file_url ?? undefined,
+            fileName: msg.file_name ?? undefined,
             analysisMetadata: msg.analysis_metadata ?? null,
             createdAt: new Date(msg.created_at),
           }))
