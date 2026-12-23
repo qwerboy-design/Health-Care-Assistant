@@ -1,5 +1,6 @@
 'use client';
 import { useLocale } from '@/components/providers/LocaleProvider';
+import { MarkdownContent } from '@/components/chat/MarkdownContent';
 
 interface MessageBubbleProps {
   role: 'user' | 'assistant';
@@ -42,7 +43,11 @@ export function MessageBubble({ role, content, fileName, fileUrl, timestamp, ana
             {t('chat.reportPendingReview')}
           </div>
         )}
-        <div className="whitespace-pre-wrap break-words leading-relaxed">{content}</div>
+        {isUser ? (
+          <div className="whitespace-pre-wrap break-words leading-relaxed">{content}</div>
+        ) : (
+          <MarkdownContent content={content} />
+        )}
         {timestamp && (
           <div className={`text-xs mt-2 ${isUser ? 'text-white/80' : 'text-paper-gray700'}`}>
             {timestamp.toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' })}
