@@ -107,6 +107,11 @@ function unitKey(value: string): string {
     .replace(/µ/g, 'u');
 }
 
+export function isKnownReportUnit(value: string): boolean {
+  const key = unitKey(value);
+  return KNOWN_UNIT_ALIASES.some((entry) => entry.aliases.some((alias) => unitKey(alias) === key));
+}
+
 /** Normalize common report units and flag fuzzy OCR repairs for human review. */
 export function normalizeReportUnit(value: string): NormalizedReportUnit {
   const normalized = normalizeReportText(value);

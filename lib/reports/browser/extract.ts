@@ -1,4 +1,4 @@
-import type { Worker } from 'tesseract.js';
+import type { PSM, Worker } from 'tesseract.js';
 import {
   isPlausibleReportRow,
   isRecognizableReportRow,
@@ -9,11 +9,15 @@ import {
   type ParsedExtractedRow,
   type PositionedTextItem,
 } from '@/lib/reports/parser';
+import { cleanOcrText, flagUncertainOcrRows, parseOcrRows } from '@/lib/reports/ocr-review';
+import { ocrScales, removeTableLines, toGreyscale } from '@/lib/reports/browser/ocr-image';
 
 export type ExtractionProgress = { stage: 'reading' | 'ocr' | 'complete'; current: number; total: number };
 export type ImageRotation = 0 | 90 | 180 | 270;
 export type ExtractedReport = {
   text: string;
+  /** Rows found by OCR, including which ones need review. Absent when the text can be parsed as is. */
+  rows?: ParsedExtractedRow[];
   pages: number;
   method: 'pdf_text' | 'ocr' | 'manual';
   warnings: string[];
@@ -177,6 +181,28 @@ function rotateImage(source: unknown, rotation: ImageRotation): Parameters<Worke
   return canvasInput(canvas);
 }
 
+/** Rotates, removes table borders and enlarges small images. */
+function prepareForOcr(source: unknown, rotation: ImageRotation, pass: 'first' | 'second'): Parameters<Worker['recognize']>[0] {
+  const canvas = rotateImage(source, rotation) as HTMLCanvasElement;
+  const { width, height } = canvas;
+  const context = canvasContext(canvas);
+  const image = context.getImageData(0, 0, width, height);
+  const grey = removeTableLines(toGreyscale(image.data), width, height);
+  for (let index = 0; index < grey.length; index += 1) {
+    image.data.fill(grey[index], index * 4, index * 4 + 3);
+    image.data[index * 4 + 3] = 255;
+  }
+  context.putImageData(image, 0, 0);
+
+  const scale = ocrScales(width, height)[pass];
+  if (scale === 1) return canvasInput(canvas);
+  const scaled = createCanvas(Math.round(width * scale), Math.round(height * scale));
+  const scaledContext = canvasContext(scaled);
+  scaledContext.imageSmoothingQuality = 'high';
+  scaledContext.drawImage(canvas, 0, 0, scaled.width, scaled.height);
+  return canvasInput(scaled);
+}
+
 function confidenceOf(result: Awaited<ReturnType<Worker['recognize']>>): number {
   const confidence = result.data.confidence;
   return typeof confidence === 'number' && Number.isFinite(confidence) ? confidence : 0;
@@ -234,17 +260,17 @@ async function recognizeWithBestOrientation(
   signal: AbortSignal | undefined,
   preferredRotation: ImageRotation,
   autoRotate = true,
-): Promise<{ text: string; rotation: ImageRotation; confidence: number; rows: ParsedExtractedRow[]; recognitionFailed: boolean }> {
+): Promise<{ text: string; secondText: string; rotation: ImageRotation; confidence: number; rows: ParsedExtractedRow[]; recognitionFailed: boolean }> {
   const results: OcrCandidate[] = [];
   let successfulRecognitions = 0;
 
   const recognizeOne = async (rotation: ImageRotation) => {
     throwIfAborted(signal);
     try {
-      const input = rotateImage(source, rotation);
+      const input = prepareForOcr(source, rotation, 'first');
       const result = await worker.recognize(input);
       successfulRecognitions += 1;
-      const text = result.data.text || '';
+      const text = cleanOcrText(result.data.text || '');
       const confidence = confidenceOf(result);
       results.push({ text, rotation, confidence, confidenceKnown: confidenceKnown(result) });
     } catch (error) {
@@ -268,8 +294,19 @@ async function recognizeWithBestOrientation(
   }
 
   const best = selectBestOcrCandidate(results, preferredRotation);
+  let secondText = '';
+  if (best.rows.length) {
+    throwIfAborted(signal);
+    try {
+      const second = await worker.recognize(prepareForOcr(source, best.rotation, 'second'));
+      secondText = cleanOcrText(second.data.text || '');
+    } catch {
+      // Without a second reading every row is marked for review.
+    }
+  }
   return {
     text: best.text,
+    secondText,
     rotation: best.rotation,
     confidence: best.confidence,
     rows: best.rows,
@@ -279,13 +316,16 @@ async function recognizeWithBestOrientation(
 
 async function createOcrWorker() {
   const { createWorker } = await import('tesseract.js');
-  return createWorker('eng+chi_tra', 1, {
+  const worker = await createWorker('eng+chi_tra', 1, {
     workerPath: '/report-assets/worker.min.js',
     langPath: '/report-assets/lang-data',
     corePath: '/report-assets/tesseract-core.wasm.js',
     cacheMethod: 'write',
     errorHandler: () => undefined,
   });
+  // One column of text: the default layout analysis splits report tables into separate columns.
+  await worker.setParameters({ tessedit_pageseg_mode: '4' as PSM });
+  return worker;
 }
 
 export function buildWarnings(text: string, rows: ParsedExtractedRow[], ocrUsed = false, skippedLineCount = parseExtractedRowsDetailed(text).skippedLineCount): string[] {
@@ -295,7 +335,7 @@ export function buildWarnings(text: string, rows: ParsedExtractedRow[], ocrUsed 
     return [NO_LAB_ROWS_MESSAGE];
   }
   if (ocrUsed) warnings.push('PDF 沒有可讀文字，已改用本機 OCR；請逐列人工核對辨識結果。');
-  if (needsReview) warnings.push(`有 ${needsReview} 行疑似檢驗資料未能完整解析，請在表格中人工補正。`);
+  if (needsReview) warnings.push(`有 ${needsReview} 行檢驗資料可能辨識有誤（例如小數點或單位），請在表格中對照原報告修正。`);
   if (skippedLineCount > 0) {
     warnings.splice(ocrUsed ? 1 : 0, 0, `已略過 ${skippedLineCount} 行頁首、頁尾或個資內容`);
   }
@@ -365,6 +405,7 @@ async function extractPdf(file: File, onProgress: ((progress: ExtractionProgress
   try {
     worker = await createOcrWorker();
     const ocrPages: string[] = [];
+    const secondPages: string[] = [];
     let rotation: ImageRotation = 0;
     for (const [index, page] of pages.entries()) {
       throwIfAborted(signal);
@@ -372,13 +413,14 @@ async function extractPdf(file: File, onProgress: ((progress: ExtractionProgress
       const canvas = await renderPdfPage(page.page);
       const result = await recognizeWithBestOrientation(worker, canvas, signal, 0);
       ocrPages.push(result.text);
+      secondPages.push(result.secondText);
       rotation = result.rotation;
     }
     const rawOcrText = ocrPages.join('\n');
     const ocrText = redactReportText(rawOcrText);
-    const rows = parseExtractedRows(ocrText);
+    const rows = flagUncertainOcrRows(parseOcrRows(ocrText), parseOcrRows(redactReportText(secondPages.join('\n'))));
     onProgress?.({ stage: 'complete', current: document.numPages, total: document.numPages });
-    return { text: ocrText, pages: document.numPages, method: 'ocr', warnings: buildWarnings(rawOcrText, rows, true), rotation };
+    return { text: ocrText, rows, pages: document.numPages, method: 'ocr', warnings: buildWarnings(rawOcrText, rows, true), rotation };
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') throw error;
     throw new Error(REPORT_EXTRACTION_ERRORS.corruptPdf);
@@ -397,7 +439,7 @@ async function extractImage(file: File, onProgress: ((progress: ExtractionProgre
     const result = await recognizeWithBestOrientation(worker, source, signal, preferredRotation, autoRotate);
     const details = parseExtractedRowsDetailed(result.text);
     const safeText = redactReportText(result.text);
-    const rows = details.rows;
+    const rows = flagUncertainOcrRows(parseOcrRows(safeText), parseOcrRows(redactReportText(result.secondText)));
     const reliable = (!result.confidence || result.confidence >= 50) && rows.some(isRecognizableReportRow);
     // Notices must describe the rows actually returned: unreliable OCR text is
     // discarded, so its parsed rows must not trigger review/disclaimer notices.
@@ -405,6 +447,7 @@ async function extractImage(file: File, onProgress: ((progress: ExtractionProgre
     onProgress?.({ stage: 'complete', current: 1, total: 1 });
     return {
       text: reliable ? safeText : '',
+      rows: returnedRows,
       pages: 1,
       method: 'ocr',
       warnings: [

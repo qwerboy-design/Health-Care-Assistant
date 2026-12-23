@@ -48,7 +48,7 @@ export function ReportImportModal({ isOpen, onClose, onConfirm }: Props) {
       const result = await extractReportFile(file, setProgress, controller.signal, { rotation: nextRotation, autoRotate });
       const safeText = redactReportText(result.text);
       setText(safeText);
-      setRows(parseExtractedRows(safeText).map((row) => ({ ...row, confirmed: false, extractionMethod: result.method })));
+      setRows((result.rows ?? parseExtractedRows(safeText)).map((row) => ({ ...row, confirmed: false, extractionMethod: result.method })));
       setWarnings(result.warnings);
       setRotation(result.rotation ?? nextRotation);
     } catch (cause) {

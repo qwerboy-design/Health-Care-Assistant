@@ -25,13 +25,15 @@ vi.mock('pdfjs-dist/legacy/build/pdf.mjs', () => ({
   }) }),
 }));
 vi.mock('tesseract.js', () => ({
-  createWorker: async () => ({ recognize: ocrRecognize, terminate: async () => undefined }),
+  createWorker: async () => ({ recognize: ocrRecognize, setParameters: async () => undefined, terminate: async () => undefined }),
 }));
 
 const canvasContext = {
   translate: vi.fn(),
   rotate: vi.fn(),
   drawImage: vi.fn(),
+  getImageData: vi.fn((_x: number, _y: number, width: number, height: number) => ({ data: new Uint8ClampedArray(width * height * 4) })),
+  putImageData: vi.fn(),
 };
 const originalCanvasGetContext = HTMLCanvasElement.prototype.getContext;
 
@@ -119,7 +121,7 @@ describe('browser report extraction helpers', () => {
       { rotation: 90, autoRotate: false },
     );
     expect(result.rotation).toBe(90);
-    expect(ocrRecognize).toHaveBeenCalledTimes(1);
+    expect(ocrRecognize).toHaveBeenCalledTimes(2);
   });
 
   it('returns the zh-TW unreadable message and no OCR text for a low-confidence result', async () => {
@@ -158,7 +160,7 @@ describe('browser report extraction helpers', () => {
     ocrRecognize.mockClear().mockResolvedValue({ data: { text: 'Glucose 105 mg/dL 70-99 H\nALT 45 U/L 0-41 H\nWBC 6.1 10^3/uL 4.0-10.0\nPlatelets 245 10^3/uL 150-400', confidence: 92 } });
     const result = await extractReportFile(validPngFile());
     expect(result.rotation).toBe(0);
-    expect(ocrRecognize).toHaveBeenCalledTimes(1);
+    expect(ocrRecognize).toHaveBeenCalledTimes(2);
     expect(ocrRecognize.mock.calls[0][0]).toBeInstanceOf(HTMLCanvasElement);
   });
 
@@ -206,7 +208,7 @@ describe('browser report extraction helpers', () => {
   it('does not combine a needs-review warning with the no-lab warning', () => {
     const text = 'Glucose ??? mg/dL';
     const warnings = buildWarnings(text, parseExtractedRows(text));
-    expect(warnings).toEqual(['有 1 行疑似檢驗資料未能完整解析，請在表格中人工補正。']);
+    expect(warnings).toEqual(['有 1 行檢驗資料可能辨識有誤（例如小數點或單位），請在表格中對照原報告修正。']);
   });
 
   it('keeps manual-review notices when rows exist but hides them for zero-row results', () => {
