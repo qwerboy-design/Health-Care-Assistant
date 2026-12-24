@@ -10,12 +10,12 @@ export const dynamic = 'force-dynamic';
  * Stored file URLs look like https://<app domain>/<customerId>/<file>; next.config.js rewrites
  * them here. The bucket stays private and only the owner gets a short-lived link.
  */
-export async function GET(_request: NextRequest, { params }: { params: { key: string[] } }) {
+export async function GET(_request: NextRequest, { params }: { params: Promise<{ key: string[] }> }) {
   const sessionToken = (await cookies()).get('session')?.value;
   const session = sessionToken ? await verifySession(sessionToken) : null;
   if (!session) return errorResponse(Errors.UNAUTHORIZED.message, 401);
 
-  const key = params.key.join('/');
+  const key = (await params).key.join('/');
   if (!isStoredFileKeyForCustomer(key, session.customerId)) return errorResponse('找不到檔案', 404);
 
   try {

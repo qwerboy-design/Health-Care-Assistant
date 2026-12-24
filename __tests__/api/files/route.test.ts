@@ -13,7 +13,7 @@ import { verifySession } from '@/lib/auth/session';
 import { getStoredFileDownloadUrl } from '@/lib/storage/uploaded-files';
 import { cookies } from 'next/headers';
 
-const get = (key: string[]) => GET(new NextRequest('http://localhost/api/files/x'), { params: { key } });
+const get = (key: string[]) => GET(new NextRequest('http://localhost/api/files/x'), { params: Promise.resolve({ key }) });
 
 describe('GET /api/files/[...key]', () => {
   beforeEach(() => {

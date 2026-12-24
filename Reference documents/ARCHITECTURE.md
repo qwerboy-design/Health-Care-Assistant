@@ -4,7 +4,7 @@
 
 ## 1. 系統概觀
 
-Health Care Assistant 是一個以 Next.js 14 App Router 為核心的醫療 AI 對話系統，目前整合了以下能力：
+Health Care Assistant 是一個以 Next.js 16 App Router 為核心的醫療 AI 對話系統，目前整合了以下能力：
 
 - 使用者驗證與審核流程
 - 以 credits 控管模型成本

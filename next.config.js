@@ -1,8 +1,11 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // 避免 next dev 自動改寫專案手寫的 AGENTS.md
+  agentRules: false,
   // 禁用 Vercel Analytics 在本地開發環境
   experimental: {
     webVitalsAttribution: ['CLS', 'LCP'],
+    agentUpgrade: false,
   },
   // 在本地開發時關閉 Vercel Speed Insights
   ...(() => {
