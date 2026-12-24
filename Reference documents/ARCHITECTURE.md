@@ -264,7 +264,7 @@ Health Care Assistant 是一個以 Next.js 14 App Router 為核心的醫療 AI �
 目前的重要架構觀察：
 
 - 多數受保護路由使用 `session` cookie
-- `useCustomerSettings` 與 `/api/customer-settings` 則使用 `localStorage` 中的 bearer token
+- `useCustomerSettings` 與 `/api/customer-settings` 也使用同一個 httpOnly session cookie
 - 代表目前系統仍存在兩種 auth access pattern，尚未完全統一
 - Ollama 只代表 LLM 推論本地化；Supabase、R2、auth 與對話紀錄仍依既有部署架構運作，若要達到全資料本地化需另行設計
 

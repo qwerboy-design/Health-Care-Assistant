@@ -29,7 +29,7 @@
 - OTP 流程使用 `app/api/auth/send-otp`、`app/api/auth/verify-otp`
 - Google OAuth 使用 `app/api/auth/google`
 - 大部分受保護路由以 `session` cookie 驗證
-- 客戶 UI 設定則透過 `app/api/customer-settings` 使用 `localStorage` 中的 bearer token
+- 客戶 UI 設定則透過 `app/api/customer-settings` 使用同一個 httpOnly session cookie 驗證
 
 ### 聊天
 

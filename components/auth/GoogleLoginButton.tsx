@@ -43,10 +43,6 @@ export function GoogleLoginButton({ onSuccess, onError }: GoogleLoginButtonProps
       const data = await res.json();
 
       if (data.success) {
-        if (data.data.token) {
-          localStorage.setItem('token', data.data.token);
-        }
-
         onSuccess?.();
         router.push('/chat');
         router.refresh();

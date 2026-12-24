@@ -16,6 +16,7 @@ vi.mock('@/lib/supabase/client', () => ({
 
 import {
   checkPhoneExists,
+  clearPasswordForGoogleLogin,
   findCustomerByEmail,
   findCustomerById,
   findCustomerByOAuthId,
@@ -85,5 +86,33 @@ describe('customer lookup database failures', () => {
     );
     expect(JSON.stringify(warn.mock.calls)).not.toContain('customer-123');
     expect(JSON.stringify(warn.mock.calls)).not.toContain('column unavailable');
+  });
+});
+
+describe('clearPasswordForGoogleLogin', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.query.update.mockReturnValue(mocks.query);
+  });
+
+  it('removes the password and switches the provider for that customer only', async () => {
+    mocks.query.eq.mockResolvedValue({ error: null });
+
+    await clearPasswordForGoogleLogin('customer-1');
+
+    expect(mocks.query.update).toHaveBeenCalledWith({
+      password_hash: null,
+      auth_provider: 'google',
+      requires_password_reset: false,
+    });
+    expect(mocks.query.eq).toHaveBeenCalledWith('id', 'customer-1');
+  });
+
+  it('throws when the update fails', async () => {
+    mocks.query.eq.mockResolvedValue({ error: { code: 'X' } });
+
+    await expect(clearPasswordForGoogleLogin('customer-1')).rejects.toMatchObject({
+      name: 'SupabaseQueryError',
+    });
   });
 });

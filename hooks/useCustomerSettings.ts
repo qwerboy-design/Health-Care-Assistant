@@ -19,17 +19,8 @@ export function useCustomerSettings() {
       setLoading(true);
       setError(null);
 
-      const token = localStorage.getItem('token');
-      if (!token) {
-        throw new Error('未找到認證令牌');
-      }
-
       const res = await fetch('/api/customer-settings', {
         method: 'GET',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json',
-        },
       });
 
       const data = await res.json();
@@ -64,15 +55,9 @@ export function useCustomerSettings() {
     newSettings: Partial<Pick<CustomerSettings, 'show_function_selector' | 'show_workload_selector' | 'show_screenshot'>>
   ) => {
     try {
-      const token = localStorage.getItem('token');
-      if (!token) {
-        throw new Error('未找到認證令牌');
-      }
-
       const res = await fetch('/api/customer-settings', {
         method: 'POST',
         headers: {
-          'Authorization': `Bearer ${token}`,
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({ settings: newSettings }),
@@ -95,6 +80,8 @@ export function useCustomerSettings() {
 
   // 初始化載入設定
   useEffect(() => {
+    // 清除舊版留在瀏覽器的登入 token；登入狀態只由 httpOnly cookie 保存
+    localStorage.removeItem('token');
     fetchSettings();
   }, []);
 

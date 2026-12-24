@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security - 2026-12-24
 - Removed the unauthenticated `/api/test-anthropic-direct` and `/api/diagnose-api-key` endpoints. The first made a billed Anthropic API call on every request; the second exposed API key metadata and deployment details.
+- Login tokens are no longer returned by `/api/auth/google` or stored in `localStorage`; tokens left by earlier versions are removed when the chat page loads. `/api/customer-settings` now authenticates with the httpOnly session cookie and checks the session store, so logout takes effect there too.
+- The first Google login that links to an existing account now clears that account's password and revokes its sessions, because password registration does not verify email ownership.
+- Session checks now also run when only `NEXT_PUBLIC_SUPABASE_URL` is set. Previously they were skipped without `SUPABASE_URL`, so logout did not invalidate a token.
 - Removed `scripts/diagnose-vercel-api-key.js`, which only pointed to the deleted endpoint.
 
 ### Fixed - 2026-10-05 - OTP email delivery
