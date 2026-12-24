@@ -1,6 +1,6 @@
 ﻿# Health Care Assistant
 
-以醫療場景為核心的 AI 助理專案，使用 Next.js 14、Supabase、Anthropic 與 Cloudflare R2 建置。
+以醫療場景為核心的 AI 助理專案，使用 Next.js 16、Supabase、Anthropic 與 Cloudflare R2 建置。
 
 ## 目前狀態
 
@@ -13,7 +13,7 @@
 
 ## 技術堆疊
 
-- 前端：Next.js 14、React 18、TypeScript、Tailwind CSS
+- 前端：Next.js 16、React 19、TypeScript、Tailwind CSS
 - 後端：Next.js Route Handlers
 - 資料庫：Supabase PostgreSQL
 - AI：Anthropic Messages API、OpenAI Chat Completions API 或本地 Ollama，入口在 `lib/mcp/client.ts`

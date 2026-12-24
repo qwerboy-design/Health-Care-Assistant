@@ -23,7 +23,7 @@ Repository：https://github.com/qwerboy-design/Health-Care-Assistant
 
 | 層級 | 技術 |
 |------|------|
-| 前端 | Next.js 14+ (App Router) / React 18 / TypeScript |
+| 前端 | Next.js 16 (App Router) / React 19 / TypeScript |
 | 後端 | Next.js API Routes / Node.js |
 | 資料庫 | Supabase (PostgreSQL) |
 | AI 整合 | Anthropic Claude API / OpenAI Chat Completions API / 本地 Ollama |

@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Security - 2026-12-24
+- Upgraded Next.js 14.2.35 to 16.5.3 to fix known vulnerabilities; 14.x no longer receives security patches. React moves to 19, ESLint to 9 (flat config), and `lucide-react` to 0.577 for React 19 support.
+- `npm run lint` now runs ESLint directly because `next lint` was removed. Two new React Hooks rules are warnings until existing components are refactored.
 - Removed the unauthenticated `/api/test-anthropic-direct` and `/api/diagnose-api-key` endpoints. The first made a billed Anthropic API call on every request; the second exposed API key metadata and deployment details.
 - Login tokens are no longer returned by `/api/auth/google` or stored in `localStorage`; tokens left by earlier versions are removed when the chat page loads. `/api/customer-settings` now authenticates with the httpOnly session cookie and checks the session store, so logout takes effect there too.
 - The first Google login that links to an existing account now clears that account's password and revokes its sessions, because password registration does not verify email ownership.
