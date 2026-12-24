@@ -13,6 +13,11 @@ function getJWTSecret(): Uint8Array {
   return new TextEncoder().encode(secret);
 }
 
+/** 與 lib/supabase/client.ts 相同，兩個變數設定任一個即視為有資料庫，必須查核 session。 */
+function isSessionStoreConfigured(): boolean {
+  return Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL);
+}
+
 export interface SessionPayload {
   customerId: string;
   email: string;
@@ -46,7 +51,7 @@ export async function createSession(
   const expiresAt = new Date();
   expiresAt.setDate(expiresAt.getDate() + 7);
 
-  if (process.env.SUPABASE_URL) {
+  if (isSessionStoreConfigured()) {
     try {
       await supabaseAdmin.from('sessions').insert({
         customer_id: customerId,
@@ -68,7 +73,7 @@ export async function verifySession(token: string): Promise<SessionPayload | nul
     return null;
   }
 
-  if (!process.env.SUPABASE_URL) {
+  if (!isSessionStoreConfigured()) {
     return payload;
   }
 
@@ -96,4 +101,16 @@ export async function deleteSession(token: string): Promise<void> {
     .from('sessions')
     .delete()
     .eq('token', token);
+}
+
+/** 撤銷某位用戶的所有 session。失敗時拋出錯誤，避免誤以為舊登入已失效。 */
+export async function deleteCustomerSessions(customerId: string): Promise<void> {
+  const { error } = await supabaseAdmin
+    .from('sessions')
+    .delete()
+    .eq('customer_id', customerId);
+
+  if (error) {
+    throw new Error(`撤銷 session 失敗: ${error.message}`);
+  }
 }

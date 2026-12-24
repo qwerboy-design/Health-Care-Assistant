@@ -1,34 +1,35 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { verifyJWT } from '@/lib/auth/session';
+import { cookies } from 'next/headers';
+import { verifySession } from '@/lib/auth/session';
+import { errorResponse, Errors } from '@/lib/errors';
 import { getCustomerSettings, updateCustomerSettings } from '@/lib/supabase/customer-settings';
+
+// 此路由使用 cookies() 進行身份驗證，必須動態渲染
+export const dynamic = 'force-dynamic';
+
+/** 由 httpOnly session cookie 取得用戶 ID；session 已登出或過期時回傳 null */
+async function getSessionCustomerId(): Promise<string | null> {
+  const cookieStore = await cookies();
+  const sessionToken = cookieStore.get('session')?.value;
+  if (!sessionToken) return null;
+
+  const session = await verifySession(sessionToken);
+  return session?.customerId || null;
+}
 
 /**
  * GET /api/customer-settings
  * 取得當前用戶的 UI 設定
  */
-export async function GET(request: NextRequest) {
+export async function GET(_request: NextRequest) {
   try {
-    // 驗證 JWT token
-    const authHeader = request.headers.get('authorization');
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      return NextResponse.json(
-        { success: false, error: '未授權' },
-        { status: 401 }
-      );
-    }
-
-    const token = authHeader.substring(7);
-    const payload = await verifyJWT(token);
-
-    if (!payload || !payload.customerId) {
-      return NextResponse.json(
-        { success: false, error: '無效的認證令牌' },
-        { status: 401 }
-      );
+    const customerId = await getSessionCustomerId();
+    if (!customerId) {
+      return errorResponse(Errors.UNAUTHORIZED.message, 401);
     }
 
     // 取得客戶設定
-    const settings = await getCustomerSettings(payload.customerId);
+    const settings = await getCustomerSettings(customerId);
 
     return NextResponse.json({
       success: true,
@@ -52,23 +53,9 @@ export async function GET(request: NextRequest) {
  */
 export async function POST(request: NextRequest) {
   try {
-    // 驗證 JWT token
-    const authHeader = request.headers.get('authorization');
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      return NextResponse.json(
-        { success: false, error: '未授權' },
-        { status: 401 }
-      );
-    }
-
-    const token = authHeader.substring(7);
-    const payload = await verifyJWT(token);
-
-    if (!payload || !payload.customerId) {
-      return NextResponse.json(
-        { success: false, error: '無效的認證令牌' },
-        { status: 401 }
-      );
+    const customerId = await getSessionCustomerId();
+    if (!customerId) {
+      return errorResponse(Errors.UNAUTHORIZED.message, 401);
     }
 
     // 解析請求 body
@@ -100,10 +87,10 @@ export async function POST(request: NextRequest) {
     }
 
     // 更新設定
-    await updateCustomerSettings(payload.customerId, updateData);
+    await updateCustomerSettings(customerId, updateData);
 
     // 取得更新後的設定
-    const updatedSettings = await getCustomerSettings(payload.customerId);
+    const updatedSettings = await getCustomerSettings(customerId);
 
     return NextResponse.json({
       success: true,

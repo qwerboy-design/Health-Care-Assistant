@@ -8,9 +8,10 @@ import {
   createCustomer,
   updateLastLogin,
   linkOAuthId,
+  clearPasswordForGoogleLogin,
 } from '@/lib/supabase/customers';
 import { getCustomerCredits } from '@/lib/supabase/credits';
-import { createSession } from '@/lib/auth/session';
+import { createSession, deleteCustomerSessions } from '@/lib/auth/session';
 import { getClientIP, getRateLimitByIP } from '@/lib/rate-limit';
 import {
   errorResponse,
@@ -52,6 +53,10 @@ export async function POST(request: NextRequest) {
       customer = await findCustomerByEmail(googleUser.email);
 
       if (customer) {
+        // 既有帳號的 Email 可能從未驗證過（密碼註冊不驗證 Email），先讓舊密碼與舊
+        // session 失效再綁定。綁定放最後：中途失敗時，下次登入會重跑整段流程。
+        await clearPasswordForGoogleLogin(customer.id);
+        await deleteCustomerSessions(customer.id);
         await linkOAuthId(customer.id, googleUser.sub);
       } else {
         customer = await createCustomer({
@@ -101,7 +106,6 @@ export async function POST(request: NextRequest) {
         email: customer.email,
         name: customer.name,
         credits,
-        token,
       },
       'Google 登入成功'
     );

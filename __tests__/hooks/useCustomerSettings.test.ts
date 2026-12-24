@@ -17,7 +17,6 @@ global.localStorage = localStorageMock as any;
 describe('useCustomerSettings', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    localStorageMock.getItem.mockReturnValue('mock-token');
   });
 
   it('should fetch customer settings on mount', async () => {
@@ -48,6 +47,10 @@ describe('useCustomerSettings', () => {
 
     expect(result.current.settings).toEqual(mockSettings);
     expect(result.current.error).toBeNull();
+    // 登入 token 不經由前端：不送 Authorization，並清掉舊版殘留
+    expect(global.fetch).toHaveBeenCalledWith('/api/customer-settings', { method: 'GET' });
+    expect(localStorageMock.getItem).not.toHaveBeenCalled();
+    expect(localStorageMock.removeItem).toHaveBeenCalledWith('token');
   });
 
   it('should handle fetch error gracefully', async () => {
@@ -151,8 +154,10 @@ describe('useCustomerSettings', () => {
     expect(result.current.error).toBe('Update failed');
   });
 
-  it('should use default values when token is missing', async () => {
-    localStorageMock.getItem.mockReturnValue(null);
+  it('should use default values when not logged in', async () => {
+    (global.fetch as any).mockResolvedValueOnce({
+      json: async () => ({ success: false, error: '未授權，請先登入' }),
+    });
 
     const { result } = renderHook(() => useCustomerSettings());
 
@@ -160,7 +165,7 @@ describe('useCustomerSettings', () => {
       expect(result.current.loading).toBe(false);
     });
 
-    // Should set default values when no token
+    // Should set default values when the session is rejected
     expect(result.current.settings).toEqual({
       id: '',
       customer_id: '',

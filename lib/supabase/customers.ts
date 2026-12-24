@@ -167,6 +167,19 @@ export async function linkOAuthId(customerId: string, oauthId: string): Promise<
   if (error) return throwQueryError('linkOAuthId', error);
 }
 
+/** 移除密碼登入能力，改以 Google 登入。用於 Google 帳號首次併入既有帳號時。 */
+export async function clearPasswordForGoogleLogin(customerId: string): Promise<void> {
+  const { error } = await supabaseAdmin
+    .from('customers')
+    .update({
+      password_hash: null,
+      auth_provider: 'google',
+      requires_password_reset: false,
+    })
+    .eq('id', customerId);
+  if (error) return throwQueryError('clearPasswordForGoogleLogin', error);
+}
+
 export async function unlinkOAuthId(customerId: string): Promise<void> {
   const { error } = await supabaseAdmin
     .from('customers')
