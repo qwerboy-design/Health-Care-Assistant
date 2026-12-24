@@ -115,11 +115,6 @@ Health Care Assistant 是一個以 Next.js 14 App Router 為核心的醫療 AI �
 - `GET|POST /api/admin/customer-settings`
 - `POST /api/admin/reset-password`
 
-診斷用途：
-
-- `GET /api/diagnose-api-key`
-- `GET /api/test-anthropic-direct`
-
 ### 3.3 領域與服務層
 
 `lib/auth/`
