@@ -127,7 +127,8 @@ const zhTW: TranslationMap = {
     errorVerifyFailed: '驗證失敗',
     pendingApproval: '您的帳號正在等待管理員審核，審核通過後即可登入使用',
     rejected: '您的帳號已被拒絕，如有疑問請聯繫管理員',
-    registerSuccess: '註冊成功！您的帳號已建立，請等待管理員審核。審核通過後即可登入使用。',
+    registerSuccess:
+      '註冊成功！您的帳號已建立，請等待管理員審核。審核通過後，系統會將登入密碼寄到您的 Email；若未填 Email，管理員會另行告知您登入帳號與密碼。',
     verifySuccess: '驗證成功！您的帳號已建立，請等待管理員審核。審核通過後，系統將寄送預設密碼至您的 Email。',
   },
   admin: {
@@ -159,6 +160,10 @@ const zhTW: TranslationMap = {
     processing: '處理中...',
     confirmReject: '確定要拒絕此帳號嗎？',
     approveFailed: '審核失敗',
+    approveSuccess: '帳號已通過審核',
+    approvePasswordHint:
+      '系統無法以 Email 將密碼寄給此使用者。請以電話等方式確認是本人後，告知以下登入帳號與臨時密碼。此密碼只顯示這一次，使用者首次登入後需修改密碼。',
+    loginAccount: '登入帳號',
     rejectFailed: '拒絕失敗',
     statusPending: '待審核',
     statusApproved: '已通過',
@@ -432,7 +437,8 @@ const en: TranslationMap = {
     errorVerifyFailed: 'Verification failed',
     pendingApproval: 'Your account is pending admin approval. You can log in after approval.',
     rejected: 'Your account has been rejected. Please contact admin if you have questions.',
-    registerSuccess: 'Registration successful. Your account has been created. Please wait for admin approval to log in.',
+    registerSuccess:
+      'Registration successful. Your account has been created. Please wait for admin approval. Once approved, your login password will be emailed to you. If you did not provide an email, the admin will give you your login account and password.',
     verifySuccess: 'Verification successful. Your account has been created. Please wait for admin approval. We will email you the default password.',
   },
   admin: {
@@ -464,6 +470,10 @@ const en: TranslationMap = {
     processing: 'Processing...',
     confirmReject: 'Are you sure you want to reject this account?',
     approveFailed: 'Approval failed',
+    approveSuccess: 'Account approved',
+    approvePasswordHint:
+      'The password could not be emailed to this user. Confirm their identity, for example by phone, then give them the login account and temporary password below. The password is shown only once, and the user must change it on first login.',
+    loginAccount: 'Login account',
     rejectFailed: 'Rejection failed',
     statusPending: 'Pending',
     statusApproved: 'Approved',
