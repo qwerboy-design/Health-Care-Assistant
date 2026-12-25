@@ -1,8 +1,9 @@
 import { NextRequest } from 'next/server';
 import { requireAdmin } from '@/lib/auth/admin';
 import { findCustomerById, setInitialPassword } from '@/lib/supabase/customers';
-import { errorResponse, successResponse, Errors } from '@/lib/errors';
+import { errorResponse, successResponse, Errors, getSafeErrorDetails } from '@/lib/errors';
 import { hashPassword } from '@/lib/auth/password';
+import { isDeliverableEmail } from '@/lib/auth/placeholder-email';
 import { sendDefaultPasswordEmail } from '@/lib/email/resend';
 
 // 生成隨機密碼
@@ -44,28 +45,32 @@ export async function POST(request: NextRequest) {
     // 更新審核狀態並設定初始密碼
     await setInitialPassword(targetCustomerId, hashedPassword);
 
-    // 發送通知郵件
-    try {
-      console.log('正在發送審核通過郵件至:', customer.email);
-      if (customer.email) {
+    // 只有真的能收信的 Email 才寄送；未填 Email 的註冊者只有站內登入帳號
+    let emailSent = false;
+    if (isDeliverableEmail(customer.email)) {
+      try {
         await sendDefaultPasswordEmail({
           to: customer.email,
           name: customer.name,
           password: defaultPassword,
         });
+        emailSent = true;
+      } catch (emailError) {
+        console.error('發送審核通過郵件失敗:', getSafeErrorDetails(emailError));
       }
-    } catch (emailError) {
-      console.error('發送審核通過郵件失敗:', emailError);
-      // 即使郵件發送失敗，審核狀態也已經更新了，所以我們仍然返回成功，但註記一下
+    }
+
+    if (emailSent) {
       return successResponse(
-        { customerId: targetCustomerId, emailSent: false },
-        '帳號已通過審核，但郵件發送失敗，請手動告知用戶預設密碼'
+        { customerId: targetCustomerId, emailSent },
+        '帳號已通過審核，預設密碼已發送至用戶 Email'
       );
     }
 
+    // 使用者收不到信時，把臨時密碼交給管理員轉達（僅此一次）
     return successResponse(
-      { customerId: targetCustomerId, emailSent: true },
-      '帳號已通過審核，預設密碼已發送至用戶 Email'
+      { customerId: targetCustomerId, emailSent, temporaryPassword: defaultPassword },
+      '帳號已通過審核，但無法以 Email 寄送密碼，請手動告知用戶臨時密碼'
     );
   } catch (error) {
     console.error('審核通過錯誤:', error);

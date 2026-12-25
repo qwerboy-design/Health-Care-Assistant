@@ -16,9 +16,11 @@ export default function AdminPage() {
   const [customerSettings, setCustomerSettings] = useState<Record<string, CustomerSettings>>({});
   const [settingsLoading, setSettingsLoading] = useState(false);
   const [showPasswordModal, setShowPasswordModal] = useState(false);
+  const [passwordModalSource, setPasswordModalSource] = useState<'reset' | 'approve'>('reset');
   const [tempPassword, setTempPassword] = useState('');
   const [passwordCustomerName, setPasswordCustomerName] = useState('');
   const [passwordCustomerEmail, setPasswordCustomerEmail] = useState('');
+  const [passwordCustomerPhone, setPasswordCustomerPhone] = useState('');
   const [copySuccess, setCopySuccess] = useState(false);
 
   const fetchCustomerSettings = useCallback(async (customerIds: string[]) => {
@@ -125,18 +127,32 @@ export default function AdminPage() {
     }
   };
 
-  const handleApprove = async (customerId: string) => {
-    setProcessing(customerId);
+  const openPasswordModal = (source: 'reset' | 'approve', customer: CustomerListItem, password: string) => {
+    setPasswordModalSource(source);
+    setTempPassword(password);
+    setPasswordCustomerName(customer.name);
+    setPasswordCustomerEmail(customer.email || '');
+    setPasswordCustomerPhone(customer.phone || '');
+    setCopySuccess(false);
+    setShowPasswordModal(true);
+  };
+
+  const handleApprove = async (customer: CustomerListItem) => {
+    setProcessing(customer.id);
     try {
       const res = await fetch('/api/admin/approve', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: customerId }),
+        body: JSON.stringify({ id: customer.id }),
       });
 
       const data = await res.json();
 
       if (data.success) {
+        // 密碼只回傳這一次，先顯示再重新整理列表
+        if (data.data.temporaryPassword) {
+          openPasswordModal('approve', customer, data.data.temporaryPassword);
+        }
         await fetchCustomers();
       } else {
         alert(data.error || t('admin.approveFailed'));
@@ -175,27 +191,23 @@ export default function AdminPage() {
     }
   };
 
-  const handleResetPassword = async (customerId: string, customerName: string, customerEmail: string) => {
+  const handleResetPassword = async (customer: CustomerListItem) => {
     if (!confirm(t('admin.confirmResetPassword'))) {
       return;
     }
 
-    setProcessing(customerId);
+    setProcessing(customer.id);
     try {
       const res = await fetch('/api/admin/reset-password', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ customerId }),
+        body: JSON.stringify({ customerId: customer.id }),
       });
 
       const data = await res.json();
 
       if (data.success) {
-        setTempPassword(data.data.temporaryPassword);
-        setPasswordCustomerName(customerName);
-        setPasswordCustomerEmail(customerEmail);
-        setShowPasswordModal(true);
-        setCopySuccess(false);
+        openPasswordModal('reset', customer, data.data.temporaryPassword);
       } else {
         alert(data.error || t('admin.resetPasswordFailed'));
       }
@@ -383,7 +395,7 @@ export default function AdminPage() {
                   </div>
                   <div className="flex flex-col sm:flex-row gap-2 ml-4">
                     <button
-                      onClick={() => handleResetPassword(customer.id, customer.name, customer.email || '')}
+                      onClick={() => handleResetPassword(customer)}
                       disabled={processing === customer.id}
                       className="px-4 py-2 bg-orange-600 text-white rounded-md hover:bg-orange-700 disabled:opacity-50 disabled:cursor-not-allowed text-sm font-medium whitespace-nowrap"
                     >
@@ -393,7 +405,7 @@ export default function AdminPage() {
                     {customer.approval_status === 'pending' && (
                       <>
                         <button
-                          onClick={() => handleApprove(customer.id)}
+                          onClick={() => handleApprove(customer)}
                           disabled={processing === customer.id}
                           className="px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed text-sm font-medium"
                         >
@@ -419,18 +431,29 @@ export default function AdminPage() {
       {showPasswordModal && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-lg shadow-xl max-w-md w-full p-6">
-            <h2 className="text-xl font-bold text-gray-900 mb-4">{t('admin.resetPasswordSuccess')}</h2>
+            <h2 className="text-xl font-bold text-gray-900 mb-4">
+              {passwordModalSource === 'approve' ? t('admin.approveSuccess') : t('admin.resetPasswordSuccess')}
+            </h2>
 
             <div className="mb-4">
               <p className="text-sm text-gray-600 mb-2">
-                <span className="font-medium">{t('admin.email')}:</span> {passwordCustomerEmail}
+                <span className="font-medium">{t('admin.loginAccount')}:</span> {passwordCustomerEmail}
               </p>
+              {passwordCustomerPhone && (
+                <p className="text-sm text-gray-600 mb-2">
+                  <span className="font-medium">{t('admin.phone')}:</span> {passwordCustomerPhone}
+                </p>
+              )}
               <p className="text-sm text-gray-600 mb-4">
                 <span className="font-medium">姓名:</span> {passwordCustomerName}
               </p>
 
               <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 mb-4">
-                <p className="text-sm text-amber-800 mb-2">{t('admin.resetPasswordHint')}</p>
+                <p className="text-sm text-amber-800 mb-2">
+                  {passwordModalSource === 'approve'
+                    ? t('admin.approvePasswordHint')
+                    : t('admin.resetPasswordHint')}
+                </p>
               </div>
 
               <div className="bg-gray-50 border border-gray-200 rounded-lg p-4 mb-3">

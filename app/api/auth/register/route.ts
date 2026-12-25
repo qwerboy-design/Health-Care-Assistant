@@ -1,11 +1,11 @@
 import { NextRequest } from 'next/server';
-import { randomUUID } from 'crypto';
 import { registerSchema } from '@/lib/validation/schemas';
 import { findCustomerByEmail, createCustomer, checkPhoneExists } from '@/lib/supabase/customers';
 import { generateOTP, getOTPExpiryTime } from '@/lib/auth/otp-generator';
 import { createOTPToken, invalidateOTPToken } from '@/lib/supabase/otp';
 import { sendOTPEmail } from '@/lib/email/resend';
 import { hashPassword } from '@/lib/auth/password';
+import { buildPlaceholderEmail } from '@/lib/auth/placeholder-email';
 import { getRateLimitByIP, getRateLimitByEmail } from '@/lib/rate-limit';
 import { errorResponse, successResponse, Errors, isNamedError, getSafeErrorDetails } from '@/lib/errors';
 
@@ -50,17 +50,7 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const buildPasswordPlaceholderEmail = (): string => {
-      if (email) return email;
-      if (phone) {
-        const digits = phone.replace(/\D/g, '');
-        const localPart = digits.length > 0 ? digits : `user-${randomUUID().slice(0, 8)}`;
-        return `${localPart}@no-email.local`;
-      }
-      return `user-${randomUUID()}@no-email.local`;
-    };
-
-    const effectiveEmail = authProvider === 'password' ? buildPasswordPlaceholderEmail() : email;
+    const effectiveEmail = authProvider === 'password' ? email || buildPlaceholderEmail(phone) : email;
 
     const customerInput =
       authProvider === 'password'
